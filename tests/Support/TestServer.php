@@ -11,6 +11,11 @@ final class TestServer
     /** @var resource|null */
     private static $process;
     private static int $port = 0;
+    /** @var resource|null the reaper, and its stdin: closed when this process exits */
+    private static $reaper;
+    /** @var resource|null */
+    private static $reaperPipe;
+    private static string $groups = '';
 
     public static function start(): void
     {
@@ -20,15 +25,19 @@ final class TestServer
 
         self::$port = self::findFreePort();
         $router     = __DIR__ . '/router.php';
-        $cmd        = \sprintf(
-            '%s -d display_errors=0 -S 127.0.0.1:%d %s',
-            \escapeshellarg(\PHP_BINARY),
-            self::$port,
-            \escapeshellarg($router)
-        );
+        // The server and its workers get a process group of their own (setsid), so stop() ends all
+        // of them, and the reaper ends them when this process dies without stopping them.
+        $setsid = \function_exists('posix_kill') && \is_executable('/usr/bin/setsid') ? ['/usr/bin/setsid'] : [];
+        if ($setsid && null === self::$reaperPipe) {
+            self::$groups = (string) \tempnam(\sys_get_temp_dir(), 'http-client-test-groups-');
+            self::$reaper = \proc_open([...$setsid, \PHP_BINARY, __DIR__ . '/reaper.php', self::$groups], [0 => ['pipe', 'r']], $reaperPipes);
+            if (\is_resource(self::$reaper)) {
+                self::$reaperPipe = $reaperPipes[0];
+            }
+        }
+        $cmd = [...$setsid, \PHP_BINARY, '-d', 'display_errors=0', '-S', '127.0.0.1:' . self::$port, $router];
 
-        $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $pipes       = [];
+        $descriptors = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
         // PHP's built-in server handles one request at a time by default; spawn
         // worker processes so it can serve overlapping requests, which the
         // concurrency tests rely on.
@@ -37,10 +46,10 @@ final class TestServer
         if (!\is_resource($process)) {
             throw new \RuntimeException('Failed to start the local test server');
         }
-        foreach ($pipes as $pipe) {
-            \stream_set_blocking($pipe, false);
-        }
         self::$process = $process;
+        if ($setsid) {
+            \file_put_contents(self::$groups, \proc_get_status($process)['pid'] . "\n");
+        }
 
         $deadline = \microtime(true) + 5;
         while (\microtime(true) < $deadline) {
@@ -60,7 +69,14 @@ final class TestServer
     public static function stop(): void
     {
         if (null !== self::$process) {
-            \proc_terminate(self::$process);
+            $pid = \proc_get_status(self::$process)['pid'];
+            if ('' !== self::$groups) {
+                // the whole group: php -S hands requests to worker processes (PHP_CLI_SERVER_WORKERS)
+                @\posix_kill(-$pid, \SIGKILL);
+                \file_put_contents(self::$groups, '');
+            } else {
+                \proc_terminate(self::$process, 9);
+            }
             \proc_close(self::$process);
             self::$process = null;
         }

@@ -21,3 +21,7 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --no-progress
       - run: vendor/bin/pest --colors=never
+      - name: No test server is left running
+        run: |
+          sleep 1
+          if pgrep -af 'tests/Support/(router|reaper)\.php'; then exit 1; fi
