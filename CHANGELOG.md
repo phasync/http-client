@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tests: the local test server and its workers end with the test run, also when the run is killed. CI runs the tests on PHP 8.2 to 8.6.
+
 ## 2.0.1-RC1 (2026-10-29)
 
 - `CurlResponse::getHeaders()` keeps header names as the server sent them (`Content-Type`, not `content-type`), as PSR-7 requires; lookups stay case-insensitive. (#10)
