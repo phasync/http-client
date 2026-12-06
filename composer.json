@@ -1,6 +1,13 @@
 {
     "name": "phasync/http-client",
-    "description": "An async PSR-18 HTTP Client implementation.",
+    "description": "An asynchronous PSR-18 HTTP client for phasync coroutines: requests run side by side, on PHP's own streams.",
+    "keywords": ["http", "http-client", "psr-18", "async", "coroutines", "fibers", "phasync"],
+    "homepage": "https://phasync.github.io/phasync/manual/http-client/",
+    "support": {
+        "issues": "https://github.com/phasync/http-client/issues",
+        "source": "https://github.com/phasync/http-client",
+        "docs": "https://phasync.github.io/phasync/manual/http-client/"
+    },
     "type": "library",
     "license": "MIT",
     "autoload": {
